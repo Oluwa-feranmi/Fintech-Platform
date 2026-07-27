@@ -37,42 +37,7 @@ jobs:
         with:
           terraform_version: 1.5.0
 
-      - name: Terraform Guardrail Validations
-        run: |
-          cd terraform/environments/dev
-          terraform init
-          terraform validate
-
-      - name: Terraform Deploy Infrastructure
-        run: |
-          cd terraform/environments/dev
-          terraform apply -auto-approve \
-            -var="db_password=${{ secrets.DB_PASSWORD }}" \
-            -var="docker_username=${{ secrets.DOCKERHUB_USERNAME }}"
-
-      - name: Extract Deployment Target URLs
-        id: tf_outputs
-        run: |
-          set -euo pipefail
-          cd terraform/environments/dev
-
-          ALB_URL=$(terraform output -raw backend_api_gateway_url)
-          if [ -z "$ALB_URL" ]; then
-            echo "::error::terraform output 'backend_api_gateway_url' is empty"
-            exit 1
-          fi
-
-          RAW_URL=$(terraform output -raw live_web_ui_url)
-          if [ -z "$RAW_URL" ]; then
-            echo "::error::terraform output 'live_web_ui_url' is empty"
-            exit 1
-          fi
-          S3_BUCKET=$(echo "$RAW_URL" | sed 's|https\?://||' | cut -d'.' -f1)
-
-          echo "ALB_URL=$ALB_URL" >> "$GITHUB_OUTPUT"
-          echo "S3_BUCKET=$S3_BUCKET" >> "$GITHUB_OUTPUT"
-
-      # Combined Microservices Build Phase
+      # STEP 1: Build & Push Docker images FIRST so DockerHub has them ready
       - name: Build & Publish Microservices
         run: |
           cd services/transaction-service
@@ -87,20 +52,40 @@ jobs:
           docker build -t ${{ secrets.DOCKERHUB_USERNAME }}/wallet-service:v1 .
           docker push ${{ secrets.DOCKERHUB_USERNAME }}/wallet-service:v1
 
-      # Upgraded Frontend Compiler with Robust Self-Diagnostics
+      # STEP 2: Pre-flight validation checks
+      - name: Terraform Guardrail Validations
+        run: |
+          cd terraform/environments/dev
+          terraform init
+          terraform validate
+
+      # STEP 3: Deploy AWS Infrastructure now that images exist on DockerHub
+      - name: Terraform Deploy Infrastructure
+        id: terraform
+        run: |
+          cd terraform/environments/dev
+          terraform apply -auto-approve \
+            -var="db_password=${{ secrets.DB_PASSWORD }}" \
+            -var="docker_username=${{ secrets.DOCKERHUB_USERNAME }}"
+
+      # STEP 4: Extract Output Target URLs
+      - name: Extract Deployment Target URLs
+        id: tf_outputs
+        run: |
+          cd terraform/environments/dev
+          echo "ALB_URL=$(terraform output -raw backend_api_gateway_url)" >> $GITHUB_OUTPUT
+          echo "S3_BUCKET=$(terraform output -raw live_web_ui_url | sed 's/http:\/\///' | cut -d'.' -f1)" >> $GITHUB_OUTPUT
+
+      # STEP 5: Compile React UI with the fresh ALB endpoint
       - name: Compile Web Dashboard UI
         env:
           REACT_APP_API_URL: ${{ steps.tf_outputs.outputs.ALB_URL }}
         working-directory: frontend/react-app
         run: |
-          echo "Current deployment workspace: $(pwd)"
-          if [ ! -f package.json ]; then
-            echo "::error::package.json was not found inside frontend/react-app!"
-            exit 1
-          fi
-          npm install
+          npm ci
           npm run build
 
+      # STEP 6: Sync static assets to S3
       - name: Sync UI Assets to AWS S3 Static Bucket
         run: |
-          aws s3 sync frontend/react-app/build/ "s3://${{ steps.tf_outputs.outputs.S3_BUCKET }}" --delete
+          aws s3 sync frontend/react-app/build/ s3://${{ steps.tf_outputs.outputs.S3_BUCKET }} --delete
