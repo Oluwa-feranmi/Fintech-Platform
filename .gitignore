@@ -1,7 +1,23 @@
-# Terraform
-**/.terraform/
+# Dependencies (DO NOT commit these)
+node_modules/
+
+# Local Build Outputs (CI builds these fresh)
+build/
+dist/
+.terraform/
 *.tfstate
 *.tfstate.backup
-*.tfvars
-.terraform.lock.hcl
-crash.log
+
+# Environment & Secret Files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# IDE & System files
+.DS_Store
+.vscode/
+.idea/
+
+# IMPORTANT: Do NOT include package-lock.json here!
