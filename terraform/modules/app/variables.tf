@@ -1,5 +1,6 @@
 variable "cluster_name" { type = string }
-variable "public_subnet_ids" { type = list(string) }
+variable "aws_region" { type = string }
+variable "private_subnet_ids" { type = list(string) }
 variable "ecs_sg_id" { type = string }
 variable "ecs_execution_role_arn" { type = string }
 variable "docker_username" { type = string }

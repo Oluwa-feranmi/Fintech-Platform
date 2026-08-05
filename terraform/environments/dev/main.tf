@@ -52,7 +52,8 @@ module "compute" {
 module "app" {
   source                 = "../../modules/app"
   cluster_name           = module.compute.cluster_name
-  public_subnet_ids      = module.network.public_subnet_ids
+  aws_region             = var.aws_region
+  private_subnet_ids     = module.network.private_subnet_ids
   ecs_sg_id              = module.security.ecs_sg_id
   ecs_execution_role_arn = module.security.ecs_execution_role_arn
   docker_username        = var.docker_username

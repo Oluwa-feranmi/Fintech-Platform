@@ -1,4 +1,22 @@
 # ==========================================
+# CLOUDWATCH LOG GROUPS
+# ==========================================
+resource "aws_cloudwatch_log_group" "transaction" {
+  name              = "/ecs/transaction-service"
+  retention_in_days = 7
+}
+
+resource "aws_cloudwatch_log_group" "fraud" {
+  name              = "/ecs/fraud-service"
+  retention_in_days = 7
+}
+
+resource "aws_cloudwatch_log_group" "wallet" {
+  name              = "/ecs/wallet-service"
+  retention_in_days = 7
+}
+
+# ==========================================
 # 1. TRANSACTION MICROSERVICE
 # ==========================================
 resource "aws_ecs_task_definition" "transaction" {
@@ -20,6 +38,14 @@ resource "aws_ecs_task_definition" "transaction" {
       { name = "DB_USER", value = var.db_user },
       { name = "DB_PASSWORD", value = var.db_password }
     ]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = aws_cloudwatch_log_group.transaction.name
+        "awslogs-region"        = var.aws_region
+        "awslogs-stream-prefix" = "ecs"
+      }
+    }
   }])
 }
 
@@ -31,9 +57,8 @@ resource "aws_ecs_service" "transaction" {
   launch_type     = "FARGATE"
 
   network_configuration {
-    subnets          = var.public_subnet_ids
-    security_groups  = [var.ecs_sg_id]
-    assign_public_ip = true
+    subnets         = var.private_subnet_ids
+    security_groups = [var.ecs_sg_id]
   }
 
   load_balancer {
@@ -65,6 +90,14 @@ resource "aws_ecs_task_definition" "fraud" {
       { name = "DB_USER", value = var.db_user },
       { name = "DB_PASSWORD", value = var.db_password }
     ]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = aws_cloudwatch_log_group.fraud.name
+        "awslogs-region"        = var.aws_region
+        "awslogs-stream-prefix" = "ecs"
+      }
+    }
   }])
 }
 
@@ -76,9 +109,8 @@ resource "aws_ecs_service" "fraud" {
   launch_type     = "FARGATE"
 
   network_configuration {
-    subnets          = var.public_subnet_ids
-    security_groups  = [var.ecs_sg_id]
-    assign_public_ip = true
+    subnets         = var.private_subnet_ids
+    security_groups = [var.ecs_sg_id]
   }
 
   load_balancer {
@@ -110,6 +142,14 @@ resource "aws_ecs_task_definition" "wallet" {
       { name = "DB_USER", value = var.db_user },
       { name = "DB_PASSWORD", value = var.db_password }
     ]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = aws_cloudwatch_log_group.wallet.name
+        "awslogs-region"        = var.aws_region
+        "awslogs-stream-prefix" = "ecs"
+      }
+    }
   }])
 }
 
@@ -121,9 +161,8 @@ resource "aws_ecs_service" "wallet" {
   launch_type     = "FARGATE"
 
   network_configuration {
-    subnets          = var.public_subnet_ids
-    security_groups  = [var.ecs_sg_id]
-    assign_public_ip = true
+    subnets         = var.private_subnet_ids
+    security_groups = [var.ecs_sg_id]
   }
 
   load_balancer {

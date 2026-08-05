@@ -72,9 +72,24 @@ jobs:
       - name: Extract Deployment Target URLs
         id: tf_outputs
         run: |
+          set -euo pipefail
           cd terraform/environments/dev
-          echo "ALB_URL=$(terraform output -raw backend_api_gateway_url)" >> $GITHUB_OUTPUT
-          echo "S3_BUCKET=$(terraform output -raw live_web_ui_url | sed 's/http:\/\///' | cut -d'.' -f1)" >> $GITHUB_OUTPUT
+
+          ALB_URL=$(terraform output -raw backend_api_gateway_url)
+          if [ -z "$ALB_URL" ]; then
+            echo "::error::terraform output 'backend_api_gateway_url' is empty"
+            exit 1
+          fi
+
+          RAW_URL=$(terraform output -raw live_web_ui_url)
+          if [ -z "$RAW_URL" ]; then
+            echo "::error::terraform output 'live_web_ui_url' is empty"
+            exit 1
+          fi
+          S3_BUCKET=$(echo "$RAW_URL" | sed 's|https\?://||' | cut -d'.' -f1)
+
+          echo "ALB_URL=$ALB_URL" >> "$GITHUB_OUTPUT"
+          echo "S3_BUCKET=$S3_BUCKET" >> "$GITHUB_OUTPUT"
 
       # STEP 5: Compile React UI with the fresh ALB endpoint
       # IMPORTANT: use VITE_ prefix (not REACT_APP_) because we switched to Vite-native env vars
@@ -89,4 +104,4 @@ jobs:
       # STEP 6: Sync static assets to S3
       - name: Sync UI Assets to AWS S3 Static Bucket
         run: |
-          aws s3 sync frontend/react-app/build/ s3://${{ steps.tf_outputs.outputs.S3_BUCKET }} --delete
+          aws s3 sync frontend/react-app/build/ "s3://${{ steps.tf_outputs.outputs.S3_BUCKET }}" --delete
