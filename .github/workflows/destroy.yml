@@ -1,15 +1,15 @@
 name: Secure Infrastructure Teardown
 
 on:
-  workflow_dispatch: # Enables a manual activation button inside the GitHub Actions UI
+  workflow_dispatch:   # Manual button only – never runs on push
 
-jobs: 
+jobs:
   destroy:
     name: Purge Cloud Resources
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Code Codebase
+      - name: Checkout Codebase
         uses: actions/checkout@v4
 
       - name: Configure AWS Credentials
@@ -19,15 +19,35 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: eu-west-1
 
-      - name: Setup Terraform Core
+      - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.5.0
 
-      - name: Terraform Purge Execution
+      - name: Terraform Init
         run: |
           cd terraform/environments/dev
           terraform init
+
+      # Optional but recommended: empty the S3 bucket first
+      # (your frontend module already has force_destroy = true, but this is safer)
+      - name: Empty S3 Frontend Bucket (if it exists)
+        continue-on-error: true
+        run: |
+          cd terraform/environments/dev
+          BUCKET=$(terraform output -raw live_web_ui_url 2>/dev/null | sed 's|http://||' | cut -d'.' -f1 || true)
+          if [ -n "$BUCKET" ]; then
+            echo "Emptying bucket: $BUCKET"
+            aws s3 rm s3://$BUCKET --recursive || true
+          else
+            echo "Could not determine bucket name – continuing with terraform destroy"
+          fi
+
+      - name: Terraform Destroy
+        run: |
+          cd terraform/environments/dev
+          echo "Starting full infrastructure teardown..."
           terraform destroy -auto-approve \
             -var="db_password=${{ secrets.DB_PASSWORD }}" \
             -var="docker_username=${{ secrets.DOCKERHUB_USERNAME }}"
+          echo "Teardown complete."

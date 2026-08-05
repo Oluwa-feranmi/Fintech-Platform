@@ -4,9 +4,9 @@ const { Pool } = require('pg');
 const app = express();
 const PORT = process.env.PORT || 8080;
 
-// ---------- CORS (required when frontend is served from S3 / different origin) ----------
+// ---------- CORS ----------
 app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*'); // tighten later if needed
+  res.header('Access-Control-Allow-Origin', '*');
   res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type, x-platform-token');
   if (req.method === 'OPTIONS') {
@@ -31,7 +31,7 @@ const securityAuthenticator = (req, res, next) => {
   next();
 };
 
-// ---------- Database ----------
+// ---------- Database (with SSL for RDS) ----------
 const pool = new Pool({
   host: process.env.DB_HOST,
   database: process.env.DB_NAME,
@@ -39,6 +39,9 @@ const pool = new Pool({
   password: process.env.DB_PASSWORD,
   port: 5432,
   connectionTimeoutMillis: 5000,
+  ssl: {
+    rejectUnauthorized: false
+  }
 });
 
 // ---------- Schema bootstrap (idempotent) ----------
@@ -55,7 +58,6 @@ async function ensureSchema() {
       );
     `);
 
-    // Seed a few rows so the UI is not empty on first run
     const { rows } = await pool.query('SELECT COUNT(*) FROM transactions');
     if (parseInt(rows[0].count, 10) === 0) {
       await pool.query(`
@@ -70,15 +72,12 @@ async function ensureSchema() {
     console.log('Schema check complete – transactions table ready');
   } catch (err) {
     console.error('Schema init failed:', err.message);
-    // Do not crash the process – health check will still work,
-    // but /api/transactions will return the real error.
   }
 }
 
-// Run once on startup
 ensureSchema();
 
-// ---------- Health (keep path as /health so existing Terraform target groups stay green) ----------
+// ---------- Health ----------
 app.get('/health', async (req, res) => {
   try {
     await pool.query('SELECT 1');
