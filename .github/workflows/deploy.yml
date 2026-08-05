@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Code Codebase
+      - name: Checkout Codebase
         uses: actions/checkout@v4
 
       - name: Configure AWS Credentials
@@ -77,9 +77,10 @@ jobs:
           echo "S3_BUCKET=$(terraform output -raw live_web_ui_url | sed 's/http:\/\///' | cut -d'.' -f1)" >> $GITHUB_OUTPUT
 
       # STEP 5: Compile React UI with the fresh ALB endpoint
+      # IMPORTANT: use VITE_ prefix (not REACT_APP_) because we switched to Vite-native env vars
       - name: Compile Web Dashboard UI
         env:
-          REACT_APP_API_URL: ${{ steps.tf_outputs.outputs.ALB_URL }}
+          VITE_API_URL: ${{ steps.tf_outputs.outputs.ALB_URL }}
         working-directory: frontend/react-app
         run: |
           npm ci
