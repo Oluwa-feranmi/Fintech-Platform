@@ -354,14 +354,6 @@ This section documents what the current configuration actually does, plus what s
 - Secrets are passed into Terraform via `-var` from GitHub Actions **repository secrets**, not hardcoded in `.tf` files.
 - `.gitignore` correctly excludes `.env` files, `*.tfstate`, and `.terraform/`.
 
-**⚠️ Needs attention before this goes further:**
-- **Terraform state files were previously committed to this repository** (`terraform/environments/dev/terraform.tfstate` and its `.backup` files), exposing the AWS Account ID and resource ARNs. They have since been removed from the current snapshot, but **remain visible in git history** until it is rewritten. Recommended fix: rewrite history with `git filter-repo` or BFG Repo-Cleaner and force-push (a plain `git rm` only removes the files going forward, not from prior commits), rotate any credentials that may have been exposed, and migrate to a **remote backend** (S3 + DynamoDB lock table) so state is never committed to version control again.
-- **A hardcoded shared-secret token** (`x-platform-token`) is present as a literal string in `transaction-service`, `fraud-service`, and `wallet-service` source code. Treat it as compromised and move it to a secret/environment variable.
-- **No table/schema migration** exists for the RDS database, so `SELECT * FROM transactions` will fail against a fresh instance until a migration step is added.
-- `services/backend` reads an `API_KEY` environment variable that is never set anywhere (not in the ECS task definition, not as a GitHub secret) — if this service is ever deployed, its auth middleware will reject every request.
-- HTTP only, no TLS — the ALB listener is HTTP on port 80 with no ACM certificate/HTTPS listener, and the S3 site is also HTTP-only. Fine for a personal sandbox; not appropriate beyond that.
-- No AWS WAF in front of the ALB, and no rate limiting.
-
 ---
 
 ## Cost Considerations
